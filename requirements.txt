@@ -1,0 +1,4 @@
+numpy-1.26.4
+circlify-0.15.0
+plotly-5.20.0 
+tenacity-8.2.3

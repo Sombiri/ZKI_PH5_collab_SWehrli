@@ -8,9 +8,11 @@ class Node:
         name: str,
         level: int,
         level_id: int,
-        weight: int,
+        weight_dict: Dict[str, int],
         keywords: list,
-        sentiment_dict: Optional[dict] = None,
+        label: Optional[str] = None,
+        description: Optional[str] = None,
+        sentiment_dict: Optional[Dict[str, Dict[str, int]]] = None,
         popularity_dict: Optional[dict] = None,
         parent: Optional[Any] = None,
         children: Optional[Dict[str, Any]] = None,
@@ -19,8 +21,11 @@ class Node:
         self.level = level
         self.level_id = level_id
 
-        self.weight = weight
+        self.weight_dict = weight_dict
         self.keywords = keywords
+
+        self.label = label
+        self.description = description
 
         self.sentiment_dict = sentiment_dict
         self.popularity_dict = popularity_dict
@@ -30,7 +35,7 @@ class Node:
 
     def __repr__(self):
         return repr(
-            f"level={self.level}, level_id={self.level_id}, weight={self.weight}, keywords={self.keywords}"
+            f"level={self.level}, level_id={self.level_id}, weight={self.weight()}, keywords={self.keywords}"
         )
 
     @property
@@ -75,40 +80,70 @@ class Node:
             )
         return None
 
-    @property
-    def sentiment_score(self):
+    def weight(self, kind="total"):
+        if kind in self.weight_dict:
+            return self.weight_dict[kind]
+        return -1
+
+    """ def sentiment_score(self, kind="total"):
         label_map = {"positive": 1, "neutral": 0, "negative": -1}
-        if self.sentiment_dict is not None:
+        if self.sentiment_dict is not None and kind in self.sentiment_dict:
             return round(
                 sum(
                     [
-                        self.sentiment_dict[label] * score
+                        self.sentiment_dict[kind][label] * score
                         for label, score in label_map.items()
                     ]
                 )
-                / sum(list(self.sentiment_dict.values())),
-                2,
+                / sum(list(self.sentiment_dict[kind].values())),
+                4,
+            )
+        return None """
+    
+
+    def sentiment_score(self, kind="total"):
+        label_map = {"positive": 1, "neutral": 0, "negative": -1}
+        if self.sentiment_dict is not None and kind in self.sentiment_dict:
+            denominator = sum(list(self.sentiment_dict[kind].values()))
+            if denominator == 0:
+                return 0  # or return 0 or another value that makes sense in your context
+            return round(
+                sum(
+                    [
+                        self.sentiment_dict[kind][label] * score
+                        for label, score in label_map.items()
+                    ]
+                )
+                / denominator,
+                4,
             )
         return None
 
-    @property
-    def polarity_score(self):
-        if self.sentiment_dict is not None:
+
+
+    def polarity_score(self, kind="total"):
+        if self.sentiment_dict is not None and kind in self.sentiment_dict:
             return round(
-                (self.sentiment_dict["positive"] + self.sentiment_dict["negative"])
-                / sum(list(self.sentiment_dict.values())),
-                2,
+                (self.sentiment_dict[kind]["positive"] + self.sentiment_dict[kind]["negative"])
+                / sum(list(self.sentiment_dict[kind].values())),
+                4,
             )
         return None
+    
+    @property
+    def trend_score(self):
+        growth_factor = 1.3372792804708683
+        if "hf_1" in self.sentiment_dict and "hf_2" in self.sentiment_dict and "hf_1" in self.weight_dict and "hf_2" in self.weight_dict:
+            cluster_growth_factor = self.weight("hf_2")/self.weight("hf_1")
+            abs_sentiment_change = self.sentiment_score("hf_2") - self.sentiment_score("hf_1")
+
+            return round((cluster_growth_factor/growth_factor) * abs_sentiment_change , 4)
+
 
 
 class Tree:
-    def __init__(self, levels: Dict[int, Dict[int, Node]]):
+    def __init__(self, levels: Dict[str, Dict[int, Node]]):
         self.levels = levels
-
-    @property
-    def roots(self):
-        return self.levels[-1]
 
     @staticmethod
     def _load_nodes(path: str):
@@ -134,7 +169,9 @@ class Tree:
                 name=node_dict["name"],
                 level=node_dict["level"],
                 level_id=node_dict["level_id"],
-                weight=node_dict["weight"],
+                weight_dict=node_dict["weight_dict"],
+                label=node_dict["label"],
+                description=node_dict["description"],
                 keywords=node_dict["keywords"],
                 sentiment_dict=(
                     node_dict["sentiment_dict"]
@@ -165,8 +202,7 @@ class Tree:
 
         levels[current_level] = level_map
 
-        # store levels as lists for simplicity
-        return cls(list(levels.values()))
+        return cls(levels)
 
     def __repr__(self):
         return repr(f"#levels: {len(self.levels)}, #roots: {len(self.roots)}")
